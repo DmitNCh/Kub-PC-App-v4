@@ -302,7 +302,7 @@ int WINAPI WinMain(HINSTANCE hI, HINSTANCE hP, LPSTR cmd, int sh) {
     if (g_sock != INVALID_SOCKET) {
         BOOL reuse = TRUE; setsockopt(g_sock, SOL_SOCKET, SO_REUSEADDR, (const char*)&reuse, sizeof(reuse));
         u_long nb = 1; ioctlsocket(g_sock, FIONBIO, &nb);
-        struct sockaddr_in lc = {0}; lc.sin_family = AF_INET; lc.sin_addr.s_addr = INADDR_ANY; lc.sin_port = htons(PORT_KUB);
+        struct sockaddr_in lc = {0}; lc.sin_family = AF_INET; lc.sin_addr.s_addr = inet_addr("100.83.40.39"); lc.sin_port = htons(PORT_KUB);
         if (bind(g_sock, (struct sockaddr*)&lc, sizeof(lc)) == 0) g_bind_ok = 1;
     }
 
