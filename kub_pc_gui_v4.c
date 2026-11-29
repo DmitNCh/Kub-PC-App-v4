@@ -21,7 +21,7 @@ static int32_t g_lat_mk = 55487947, g_lon_mk = 37294501, g_dist_m = 0;
 static uint16_t g_acc_m = 100;
 
 static uint8_t g_plita[25][25], g_neuro[25][25], g_gran_pc[25], g_gran_sm[25];
-static uint32_t g_ep = 0, g_ep_sm = 0;
+static uint32_t g_ep = 0;
 static int64_t g_qpc_freq = 1000000, g_qpc_start = 0;
 static int64_t g_last_sm_tx = 0, g_recv_sm_us = 0, g_shift_us = 0, g_rtt_us = 0, g_last_pkt_us = 0;
 
@@ -31,7 +31,7 @@ static SOCKET g_sock = INVALID_SOCKET;
 static HWND hEd;
 static HBRUSH hBrBg, hBrEdit;
 static HFONT hFm, hFu;
-static wchar_t g_board_txt[2048] = L"Запуск ядра КУБ ПК v4...";
+static wchar_t g_board_txt[2048] = L"";
 
 static int64_t now_us(void) {
     LARGE_INTEGER c; QueryPerformanceCounter(&c);
@@ -64,13 +64,12 @@ static void add_pt(int32_t lat_mk, int32_t lon_mk) {
 
 static void save_gpx(HWND hw) {
     FILE *f = fopen("маршрут_пк_v4.gpx", "w");
-    if (!f) f = fopen("kub_route_v4.gpx", "w");
     if (!f) return;
     fprintf(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<gpx version=\"1.1\" creator=\"KUB-PC-v4\"><trk><name>KUB Run</name><trkseg>\n");
     for (int i=0; i<g_pts; i++) fprintf(f, "<trkpt lat=\"%.6f\" lon=\"%.6f\"/>\n", g_trk[i].lat, g_trk[i].lon);
     fprintf(f, "</trkseg></trk></gpx>\n");
     fclose(f);
-    if (hw) MessageBoxW(hw, L"Маршрут сохранён в файл маршрут_пк_v4.gpx!", L"КУБ-КООРДИНАТОР ПК v4", MB_OK | MB_ICONINFORMATION);
+    if (hw) MessageBoxW(hw, L"Маршрут сохранён!", L"КУБ v4", MB_OK);
 }
 
 static void find_ips(void) {
@@ -86,6 +85,7 @@ static void find_ips(void) {
         }
     }
 }
+
 static void step_neuro_cube(void) {
     int sumW = 0, maxW = 0;
     int gx = (abs(g_lat_mk) % 25), gy = (abs(g_lon_mk) % 25);
@@ -181,12 +181,11 @@ static void build_text(void) {
     MultiByteToWideChar(CP_UTF8,0,g_ph,-1,wp,64);
     MultiByteToWideChar(CP_UTF8,0,sl,-1,ws,32);
 
-    const wchar_t *st = !g_bind_ok ? L"ОШИБКА: ЗАКРОЙТЕ СТАРЫЙ ПК v3 (ПОРТ 7777 ЗАНЯТ!)" :
-        (online ? ((g_phase_sm==2 || g_phase_pc==2) ? L"ФАЗОВЫЙ ЗАМОК [OK]" : L"КАЛИБРОВКА НУЛЯ...") : L"АВТОНОМНЫЙ ХОД (ПОИСК УЗЛА)");
+    const wchar_t *st = online ? ((g_phase_sm==2 || g_phase_pc==2) ? L"ФАЗОВЫЙ ЗАМОК [OK]" : L"СВЯЗЬ ЕСТЬ (КАЛИБРОВКА)") : L"АКТИВНЫЙ ПРОБОЙ СМАРТФОНА...";
 
     swprintf(g_board_txt, 2048,
         L"=======================================================\r\n"
-        L" КУБ-КООРДИНАТОР ПК v4 (БЕЗ МИГАНИЯ | TAILSCALE 7777)\r\n"
+        L" КУБ-КООРДИНАТОР ПК v4 (АКТИВНЫЙ ПРОБОЙ | 7777)\r\n"
         L"=======================================================\r\n"
         L" Мой TS IP  : %-15ls (LAN: %ls)\r\n"
         L" Цель Смарт : %-15ls (Порт: 7777 | Пакет: 61Б)\r\n"
@@ -203,7 +202,7 @@ static void build_text(void) {
         L" Грань ПК [25]: %ls\r\n"
         L"=======================================================",
         wt, wl, wp, g_ep, st,
-        online ? L"НА СВЯЗИ [СИНХРОН]" : L"ожидание пакета...", g_rx_cnt, (double)g_rtt_us / 1000.0,
+        online ? L"СЦЕПЛЕНО [OK]" : L"стучимся на смарт...", g_rx_cnt, (double)g_rtt_us / 1000.0,
         (long long)g_shift_us, (unsigned long)ms.dwMemoryLoad, g_load_sm,
         g_lat_mk / 1000000.0, g_lon_mk / 1000000.0, (unsigned)g_acc_m,
         (int)g_dist_m, g_pts, g_neuro_pc, g_neuro_sm, ws);
@@ -284,12 +283,9 @@ LRESULT CALLBACK WndProc(HWND hw, UINT m, WPARAM wp, LPARAM lp) {
         DrawTextW(memDC, g_board_txt, -1, &tr, DT_LEFT | DT_TOP | DT_NOPREFIX);
 
         BitBlt(hdc, 0, 62, rc.right, rc.bottom - 62, memDC, 0, 62, SRCCOPY);
-        HDC topDC = memDC;
-        BitBlt(hdc, 0, 0, rc.right, 62, topDC, 0, 0, SRCCOPY);
+        BitBlt(hdc, 0, 0, rc.right, 62, memDC, 0, 0, SRCCOPY);
 
-        SelectObject(memDC, oldBM);
-        DeleteObject(memBM);
-        DeleteDC(memDC);
+        SelectObject(memDC, oldBM); DeleteObject(memBM); DeleteDC(memDC);
         EndPaint(hw, &ps);
         InvalidateRect(hEd, NULL, FALSE);
         return 0;
@@ -314,9 +310,9 @@ int WINAPI WinMain(HINSTANCE hI, HINSTANCE hP, LPSTR cmd, int sh) {
         if (bind(g_sock, (struct sockaddr*)&lc, sizeof(lc)) == 0) g_bind_ok = 1;
     }
 
-    WNDCLASSW wc = {0}; wc.lpfnWndProc = WndProc; wc.hInstance = hI; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = L"KubPcNoFlickerV4";
+    WNDCLASSW wc = {0}; wc.lpfnWndProc = WndProc; wc.hInstance = hI; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = L"KubPcActiveV4";
     RegisterClassW(&wc);
-    CreateWindowExW(WS_EX_COMPOSITED, L"KubPcNoFlickerV4", L"КУБ-КООРДИНАТОР ПК v4 (Без мигания | Tailscale)",
+    CreateWindowExW(WS_EX_COMPOSITED, L"KubPcActiveV4", L"КУБ-КООРДИНАТОР ПК v4 (Активный пробой)",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_VISIBLE, 120, 120, 645, 485, 0, 0, hI, 0);
 
     MSG mg; while (GetMessageW(&mg, 0, 0, 0)) { TranslateMessage(&mg); DispatchMessageW(&mg); }
