@@ -21,15 +21,14 @@ static int32_t g_lat_mk = 55487947, g_lon_mk = 37294501, g_dist_m = 0;
 static uint16_t g_acc_m = 100;
 
 static uint8_t g_plita[25][25], g_neuro[25][25], g_gran_pc[25], g_gran_sm[25];
-static uint32_t g_ep = 0;
-static uint32_t g_ep_sm = 0;
+static uint32_t g_ep = 0, g_ep_sm = 0;
 static int64_t g_qpc_freq = 1000000, g_qpc_start = 0;
 static int64_t g_last_sm_tx = 0, g_recv_sm_us = 0, g_shift_us = 0, g_rtt_us = 0, g_last_pkt_us = 0;
 
 static char g_ts[64] = "100.83.40.39", g_lan[64] = "0.0.0.0", g_ph[64] = "100.67.82.51";
 static int g_bind_ok = 0;
 static SOCKET g_sock = INVALID_SOCKET;
-static HWND hEd;
+static HWND hEd, hBoard;
 static HBRUSH hBrBg, hBrEdit;
 static HFONT hFm, hFu;
 static wchar_t g_board_txt[2048] = L"";
@@ -82,7 +81,6 @@ static void find_ips(void) {
             char *ip = inet_ntoa(a);
             if (!ip) continue;
             if (!strncmp(ip, "100.", 4)) strncpy(g_ts, ip, 63);
-            else if (!strncmp(ip, "192.168.", 8) || !strncmp(ip, "10.", 3)) strncpy(g_lan, ip, 63);
         }
     }
 }
@@ -182,11 +180,11 @@ static void build_text(void) {
     MultiByteToWideChar(CP_UTF8,0,g_ph,-1,wp,64);
     MultiByteToWideChar(CP_UTF8,0,sl,-1,ws,32);
 
-    const wchar_t *st = online ? ((g_phase_sm==2 || g_phase_pc==2) ? L"ФАЗОВЫЙ ЗАМОК [OK]" : L"СВЯЗЬ ЕСТЬ (КАЛИБРОВКА)") : L"АКТИВНЫЙ ПРОБОЙ СМАРТФОНА...";
+    const wchar_t *st = online ? ((g_phase_sm==2 || g_phase_pc==2) ? L"ФАЗОВЫЙ ЗАМОК [OK]" : L"СВЯЗЬ ЕСТЬ (КАЛИБРОВКА)") : L"АКТИВНЫЙ ПРОБОЙ TAILSCALE...";
 
     swprintf(g_board_txt, 2048,
         L"=======================================================\r\n"
-        L" КУБ-КООРДИНАТОР ПК v4 (АКТИВНЫЙ ПРОБОЙ | 7777)\r\n"
+        L" КУБ-КООРДИНАТОР ПК v4 (ФИКСИРОВАННЫЙ TS | 7777)\r\n"
         L"=======================================================\r\n"
         L" Мой TS IP  : %-15ls (LAN: %ls)\r\n"
         L" Цель Смарт : %-15ls (Порт: 7777 | Пакет: 61Б)\r\n"
@@ -203,7 +201,7 @@ static void build_text(void) {
         L" Грань ПК [25]: %ls\r\n"
         L"=======================================================",
         wt, wl, wp, g_ep, st,
-        online ? L"СЦЕПЛЕНО [OK]" : L"стучимся на смарт...", g_rx_cnt, (double)g_rtt_us / 1000.0,
+        online ? L"СЦЕПЛЕНО [OK]" : L"стучимся в туннель...", g_rx_cnt, (double)g_rtt_us / 1000.0,
         (long long)g_shift_us, (unsigned long)ms.dwMemoryLoad, g_load_sm,
         g_lat_mk / 1000000.0, g_lon_mk / 1000000.0, (unsigned)g_acc_m,
         (int)g_dist_m, g_pts, g_neuro_pc, g_neuro_sm, ws);
@@ -222,7 +220,6 @@ static void tick_engine(HWND hw) {
             if (n == PACKET_SIZE) {
                 char *sip = inet_ntoa(fr.sin_addr);
                 if (sip && strcmp(sip, g_ts) != 0 && strcmp(sip, "127.0.0.1") != 0) {
-                    strncpy(g_ph, sip, 63);
                     parse_sm_pkt(rx, now_us());
                     send_pc_pkt(&fr);
                 }
@@ -237,7 +234,7 @@ static void tick_engine(HWND hw) {
     }
     if (g_ep % 2 == 0) {
         build_text();
-        RECT rc = {0, 62, 660, 500};
+        RECT rc = {0, 62, 645, 435};
         InvalidateRect(hw, &rc, FALSE);
     }
 }
@@ -284,11 +281,9 @@ LRESULT CALLBACK WndProc(HWND hw, UINT m, WPARAM wp, LPARAM lp) {
         DrawTextW(memDC, g_board_txt, -1, &tr, DT_LEFT | DT_TOP | DT_NOPREFIX);
 
         BitBlt(hdc, 0, 62, rc.right, rc.bottom - 62, memDC, 0, 62, SRCCOPY);
-        BitBlt(hdc, 0, 0, rc.right, 62, memDC, 0, 0, SRCCOPY);
 
         SelectObject(memDC, oldBM); DeleteObject(memBM); DeleteDC(memDC);
         EndPaint(hw, &ps);
-        InvalidateRect(hEd, NULL, FALSE);
         return 0;
     }
     if (m == WM_DESTROY) { save_gpx(0); if(g_sock!=INVALID_SOCKET) closesocket(g_sock); PostQuitMessage(0); return 0; }
@@ -311,9 +306,9 @@ int WINAPI WinMain(HINSTANCE hI, HINSTANCE hP, LPSTR cmd, int sh) {
         if (bind(g_sock, (struct sockaddr*)&lc, sizeof(lc)) == 0) g_bind_ok = 1;
     }
 
-    WNDCLASSW wc = {0}; wc.lpfnWndProc = WndProc; wc.hInstance = hI; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = L"KubPcActiveV4";
+    WNDCLASSW wc = {0}; wc.lpfnWndProc = WndProc; wc.hInstance = hI; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = L"KubPcFixedV4";
     RegisterClassW(&wc);
-    CreateWindowExW(WS_EX_COMPOSITED, L"KubPcActiveV4", L"КУБ-КООРДИНАТОР ПК v4 (Активный пробой)",
+    CreateWindowExW(WS_EX_COMPOSITED, L"KubPcFixedV4", L"КУБ-КООРДИНАТОР ПК v4 (Фиксированный TS)",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_VISIBLE, 120, 120, 645, 485, 0, 0, hI, 0);
 
     MSG mg; while (GetMessageW(&mg, 0, 0, 0)) { TranslateMessage(&mg); DispatchMessageW(&mg); }
