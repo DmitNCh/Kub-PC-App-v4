@@ -1,0 +1,19 @@
+name: Build KUB PC App v4
+on:
+  push:
+    branches: [ "*" ]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile EXE
+        shell: pwsh
+        run: |
+          $env:Path = "C:\msys64\mingw64\bin;C:\ProgramData\mingw64\mingw64\bin;" + $env:Path
+          gcc kub_pc_gui_v4.c -o KUB_PC_App_v4.exe -O2 -finput-charset=UTF-8 -mwindows -lws2_32 -lgdi32 -luser32 -lkernel32
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KUB-PC-App-v4-Windows
+          path: KUB_PC_App_v4.exe
