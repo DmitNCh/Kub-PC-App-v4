@@ -22,6 +22,7 @@ static uint16_t g_acc_m = 100;
 
 static uint8_t g_plita[25][25], g_neuro[25][25], g_gran_pc[25], g_gran_sm[25];
 static uint32_t g_ep = 0;
+static uint32_t g_ep_sm = 0;
 static int64_t g_qpc_freq = 1000000, g_qpc_start = 0;
 static int64_t g_last_sm_tx = 0, g_recv_sm_us = 0, g_shift_us = 0, g_rtt_us = 0, g_last_pkt_us = 0;
 
